@@ -216,15 +216,16 @@ const TF = { '1m': ['1 min', 60, '1min'], '5m': ['5 min', 300, '5min'], '15m': [
 const STOCKS = { AAPLB: 'Apple', NVDAB: 'Nvidia', TSLAB: 'Tesla', MSFTB: 'Microsoft', AMZNB: 'Amazon', GOOGLB: 'Alphabet (Google)', METAB: 'Meta', AMDB: 'AMD', INTCB: 'Intel', MUB: 'Micron', NFLXB: 'Netflix', AVGOB: 'Broadcom', TSMB: 'TSMC', ASMLB: 'ASML', ARMB: 'Arm', QCOMB: 'Qualcomm', ORCLB: 'Oracle', IBMB: 'IBM', ADBEB: 'Adobe', CRMB: 'Salesforce', PLTRB: 'Palantir', COINB: 'Coinbase', MSTRB: 'Strategy (MicroStrategy)', CRCLB: 'Circle', HOODB: 'Robinhood', PYPLB: 'PayPal', COSTB: 'Costco', JPMB: 'JPMorgan', GSB: 'Goldman Sachs', BRKBB: 'Berkshire Hathaway B', LLYB: 'Eli Lilly', MRNAB: 'Moderna', BABAB: 'Alibaba', PDDB: 'PDD (Temu)', NOKB: 'Nokia', DELLB: 'Dell', SMCIB: 'Super Micro', HPEB: 'HPE', MRVLB: 'Marvell', AMATB: 'Applied Materials', SNDKB: 'SanDisk', WDCB: 'Western Digital', STXB: 'Seagate', GLWB: 'Corning', CRWDB: 'CrowdStrike', CRWVB: 'CoreWeave', RDDTB: 'Reddit', ZMB: 'Zoom', MDBB: 'MongoDB', APPB: 'AppLovin', GMEB: 'GameStop', AMCB: 'AMC', HIMSB: 'Hims & Hers', RKLBB: 'Rocket Lab', ASTSB: 'AST SpaceMobile', TTWOB: 'Take-Two', MELIB: 'MercadoLibre', NUB: 'Nu Holdings', WENB: "Wendy's", GEVB: 'GE Vernova', GPROB: 'GoPro', TENCENTB: 'Tencent', XIAOMIB: 'Xiaomi',
   SPYB: 'S&P 500 (ETF SPY)', QQQB: 'Nasdaq 100 (ETF QQQ)', IWMB: 'Russell 2000 (ETF IWM)', SOXXB: 'Semi-conducteurs (ETF SOXX)', SMHB: 'Semi-conducteurs (ETF SMH)', EWJB: 'Japon (ETF EWJ)', EWYB: 'Corée du Sud (ETF EWY)', EWTB: 'Taïwan (ETF EWT)', EWZB: 'Brésil (ETF EWZ)', IBITB: 'Bitcoin (ETF IBIT)', TQQQB: 'Nasdaq 100 ×3 (TQQQ)', SQQQB: 'Nasdaq 100 ×-3 (SQQQ)', SOXLB: 'Semi-conducteurs ×3 (SOXL)', SOXSB: 'Semi-conducteurs ×-3 (SOXS)' };
 const COINS = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', BNB: 'BNB', XRP: 'XRP', ADA: 'Cardano', DOGE: 'Dogecoin', AVAX: 'Avalanche', LINK: 'Chainlink', DOT: 'Polkadot', LTC: 'Litecoin', TRX: 'Tron', SHIB: 'Shiba Inu', XLM: 'Stellar', BCH: 'Bitcoin Cash', ATOM: 'Cosmos', NEAR: 'Near', SUI: 'Sui', PEPE: 'Pepe', UNI: 'Uniswap', AAVE: 'Aave', POL: 'Polygon' };
-const REAL = { EUR: 'Euro / dollar', PAXG: 'Or, once (jeton PAXG)', XAUT: 'Or, once (jeton XAUT)' };
+const REAL = { EUR: 'Euro', PAXG: 'Or, jeton PAXG', XAUT: 'Or, jeton XAUT' };
 const QUOTES = ['USDT', 'USDC', 'FDUSD', 'USD1', 'EURI', 'EUR', 'TRY', 'BRL', 'JPY', 'MXN', 'ARS', 'BTC', 'ETH', 'BNB'];
 
 function info(id) {
   const raw = id.slice(2);
   if (id[0] === 'T') { const [s] = raw.split('|'); return { id, label: s, name: S.names[id] || 'Twelve Data', cat: 'other', src: 'Twelve Data, actualisé chaque minute' }; }
+  if (id[0] === 'Y') { const y = YB[raw] || { label: raw, name: raw }; return { id, label: y.label, name: y.name, cat: 'real', src: y.idx ? 'Cours de référence, Bybit' : 'Contrat perpétuel, Bybit' }; }
   const q = QUOTES.find(x => raw.endsWith(x) && raw.length > x.length) || '', b = raw.slice(0, raw.length - q.length);
   if (STOCKS[b] && q[0] === 'U') return { id, label: b.slice(0, -1), name: STOCKS[b], cat: 'stock', src: 'Action ou ETF tokenisé, Binance, en ' + q };
-  if (REAL[b] && q[0] === 'U') return { id, label: b === 'EUR' ? 'EUR/USD' : 'Or', name: b === 'EUR' ? `Euro / dollar (${q})` : REAL[b], cat: 'real', src: `${b}/${q}, Binance` };
+  if (REAL[b] && q[0] === 'U') return { id, label: b + '/' + q, name: REAL[b], cat: 'real', src: `${b}/${q}, Binance` };
   return { id, label: q ? b + '/' + q : b, name: COINS[b] || b, cat: 'crypto', src: 'Binance' };
 }
 
@@ -246,30 +247,45 @@ const api = {
   }
 };
 
-/* Flux en direct, une seule connexion partagée */
-const live = {
-  ws: null, want: new Map(), sent: new Set(), back: 1000, last: 0, n: 0, timer: 0, everOn: false, onstate: null, onback: null,
-  sub(s, fn) { if (!this.want.has(s)) this.want.set(s, new Set()); this.want.get(s).add(fn); this.sync(); return () => { const a = this.want.get(s); if (a) { a.delete(fn); if (!a.size) this.want.delete(s); } this.sync(); }; },
-  sync() { clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 120); },
-  push() {
-    if (!this.ws) return this.open(); if (this.ws.readyState !== 1) return;
-    const add = [...this.want.keys()].filter(s => !this.sent.has(s)), del = [...this.sent].filter(s => !this.want.has(s));
-    if (add.length) this.ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: add, id: ++this.n }));
-    if (del.length) this.ws.send(JSON.stringify({ method: 'UNSUBSCRIBE', params: del, id: ++this.n }));
-    this.sent = new Set(this.want.keys());
-  },
-  open() {
-    if (!this.want.size) return;
-    const w = this.ws = new WebSocket('wss://data-stream.binance.vision/stream'); this.sent = new Set();
-    w.onopen = () => { this.last = Date.now(); this.back = 1000; this.push(); this.onstate?.(true); if (this.everOn) this.onback?.(); this.everOn = true; };
-    w.onmessage = e => { this.last = Date.now(); const d = JSON.parse(e.data); if (d.stream) this.want.get(d.stream)?.forEach(f => f(d.data)); };
-    w.onclose = () => { if (this.ws !== w) return; this.ws = null; this.onstate?.(false); setTimeout(() => { if (!this.ws) this.open(); }, this.back); this.back = Math.min(this.back * 2, 30000); };
-  },
-  // Si plus rien n'arrive (veille, wifi coupé), on relance la connexion
-  watch() { if (this.ws?.readyState === 1 && this.want.size && Date.now() - this.last > 25000) { const w = this.ws; w.onclose = null; w.close(); this.ws = null; this.onstate?.(false); this.open(); } }
-};
-setInterval(() => live.watch(), 5000);
-addEventListener('online', () => { if (!live.ws) live.open(); });
+/* Flux en direct : une connexion partagée par source.
+   o = {url, sub(topics), unsub(topics), route(message) -> [sujet, données], ping} */
+const feeds = [];
+function makeLive(o) {
+  const L = {
+    ws: null, want: new Map(), sent: new Set(), back: 1000, last: 0, timer: 0, everOn: false, cache: new Map(),
+    sub(s, fn) { if (!this.want.has(s)) this.want.set(s, new Set()); this.want.get(s).add(fn); if (this.cache.has(s)) fn(this.cache.get(s), {}); this.sync(); return () => { const a = this.want.get(s); if (a) { a.delete(fn); if (!a.size) { this.want.delete(s); this.cache.delete(s); } } this.sync(); }; },
+    sync() { clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 120); },
+    push() {
+      if (!this.ws) return this.open(); if (this.ws.readyState !== 1) return;
+      const add = [...this.want.keys()].filter(s => !this.sent.has(s)), del = [...this.sent].filter(s => !this.want.has(s));
+      if (add.length) this.ws.send(JSON.stringify(o.sub(add))); if (del.length) this.ws.send(JSON.stringify(o.unsub(del))); this.sent = new Set(this.want.keys());
+    },
+    open() {
+      if (!this.want.size) return; const w = this.ws = new WebSocket(o.url); this.sent = new Set();
+      w.onopen = () => { this.last = Date.now(); this.back = 1000; this.push(); netState(); if (this.everOn) App.panes.forEach(p => { if (p.cfg.sym[0] === o.id) p.catchUp(); }); this.everOn = true; };
+      w.onmessage = e => { this.last = Date.now(); const r = o.route(JSON.parse(e.data), this.cache); if (r) this.want.get(r[0])?.forEach(f => f(r[1], r[2])); };
+      w.onclose = () => { if (this.ws !== w) return; this.ws = null; netState(); setTimeout(() => { if (!this.ws) this.open(); }, this.back); this.back = Math.min(this.back * 2, 30000); };
+    },
+    // Si plus rien n'arrive (veille, wifi coupé), on relance la connexion
+    watch() { if (this.ws?.readyState === 1 && this.want.size && Date.now() - this.last > 25000) { const w = this.ws; w.onclose = null; w.close(); this.ws = null; netState(); this.open(); } },
+    ping() { if (o.ping && this.ws?.readyState === 1) this.ws.send(JSON.stringify(o.ping)); }
+  };
+  feeds.push(L); return L;
+}
+let seq = 0;
+const live = makeLive({ id: 'B', url: 'wss://data-stream.binance.vision/stream', sub: p => ({ method: 'SUBSCRIBE', params: p, id: ++seq }), unsub: p => ({ method: 'UNSUBSCRIBE', params: p, id: ++seq }), route: d => d.stream ? [d.stream, d.data] : null });
+// Bybit n'envoie que ce qui change dans « tickers » : on garde l'état complet en mémoire
+const bybit = makeLive({ id: 'Y', url: 'wss://stream.bybit.com/v5/public/linear', sub: args => ({ op: 'subscribe', args }), unsub: args => ({ op: 'unsubscribe', args }), ping: { op: 'ping' },
+  route(d, cache) { if (!d.topic) return null; if (!d.topic.startsWith('tickers.')) return [d.topic, d.data]; const m = d.type === 'snapshot' ? d.data : { ...cache.get(d.topic), ...d.data }; cache.set(d.topic, m); return [d.topic, m, { ts: d.ts }]; } });
+setInterval(() => feeds.forEach(f => f.watch()), 5000); setInterval(() => feeds.forEach(f => f.ping()), 15000);
+addEventListener('online', () => feeds.forEach(f => { if (!f.ws) f.open(); }));
+
+/* Marchés suivis par Bybit. idx = cours de référence (devises : pas de volume) */
+const YB = {
+  XAUUSDT: { label: 'XAU/USD', name: 'Or, once', k: 'or gold xauusd xau once metal' }, XAGUSDT: { label: 'XAG/USD', name: 'Argent, once', k: 'argent silver xagusd xag metal' },
+  CLUSDT: { label: 'WTI', name: 'Pétrole américain', k: 'petrole oil wti usoil brut crude' }, BZUSDT: { label: 'Brent', name: 'Pétrole de mer du Nord', k: 'petrole oil brent ukoil brut crude' },
+  EURUSDUSDT: { label: 'EUR/USD', name: 'Euro / dollar', k: 'eurusd euro dollar forex', idx: true }, GBPUSDUSDT: { label: 'GBP/USD', name: 'Livre / dollar', k: 'gbpusd livre sterling dollar forex', idx: true }, USDJPYUSDT: { label: 'USD/JPY', name: 'Dollar / yen', k: 'usdjpy dollar yen forex', idx: true } };
+const YTF = { '1m': '1', '5m': '5', '15m': '15', '1h': '60', '4h': '240', '1d': 'D', '1w': 'W', '1M': 'M' };
 
 const toBar = k => ({ time: k[0] / 1000, open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] });
 
@@ -300,11 +316,20 @@ const twelve = {
 const feed = {
   async bars(id, tf, { n = 1000, end } = {}) {
     if (id[0] === 'T') return twelve.bars(id, tf, n, end);
+    if (id[0] === 'Y') {
+      const s = id.slice(2), u = new URL('https://api.bybit.com/v5/market/' + (YB[s]?.idx ? 'index-price-kline' : 'kline')); const q = { category: 'linear', symbol: s, interval: YTF[tf], limit: n }; if (end) q.end = end * 1000; for (const k in q) u.searchParams.set(k, q[k]);
+      let d; try { d = await (await fetch(u)).json(); } catch { throw new Error('Connexion à Bybit impossible.'); } if (d.retCode) throw new Error('Bybit : ' + d.retMsg); return d.result.list.map(k => toBar([+k[0], k[1], k[2], k[3], k[4], k[5] || 0])).reverse();
+    }
     const p = { symbol: id.slice(2), interval: tf, limit: n }; if (end) p.endTime = end * 1000;
     return (await api.req('klines', p)).map(toBar);
   },
   live(id, tf, fn) {
-    if (id[0] === 'B') return live.sub(id.slice(2).toLowerCase() + '@kline_' + tf, d => { const k = d.k; fn([{ time: k.t / 1000, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v }]); });
+    // Bougies officielles + chaque transaction entre deux, pour un prix vraiment en direct
+    if (id[0] === 'B') { const s = id.slice(2).toLowerCase(), a = live.sub(s + '@kline_' + tf, d => { const k = d.k; fn([{ time: k.t / 1000, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v }]); }), b = live.sub(s + '@aggTrade', d => fn([{ tick: +d.p, ts: d.T / 1000 }])); return () => { a(); b(); }; }
+    if (id[0] === 'Y') {
+      const s = id.slice(2), idx = YB[s]?.idx, b = bybit.sub('tickers.' + s, (d, m) => { const v = +(idx ? d.indexPrice : d.lastPrice); if (v && m.ts) fn([{ tick: v, ts: m.ts / 1000, roll: idx }]); });
+      const a = idx ? () => {} : bybit.sub(`kline.${YTF[tf]}.${s}`, l => fn(l.map(k => ({ time: k.start / 1000, open: +k.open, high: +k.high, low: +k.low, close: +k.close, volume: +k.volume })))); return () => { a(); b(); };
+    }
     const t = setInterval(() => { if (!document.hidden) twelve.bars(id, tf, 3).then(fn).catch(() => {}); }, 60000); return () => clearInterval(t);
   }
 };
@@ -342,7 +367,7 @@ class Pane {
     this.ts.subscribeVisibleLogicalRangeChange(r => { if (r && r.from < 60) this.more(); if (App.active === this) placeBar(); });
     this.bind(); this.theme(); this.load();
   }
-  destroy() { this.tok++; this.off?.(); this.chart.remove(); this.root.remove(); }
+  destroy() { this.tok++; clearTimeout(this.raf); this.off?.(); this.chart.remove(); this.root.remove(); }
 
   /* Heures affichées dans le fuseau de l'utilisateur ; les bougies journalières et plus restent en date de marché */
   day() { return TF[this.cfg.tf][1] >= 86400; }
@@ -377,14 +402,23 @@ class Pane {
   }
   // Après une coupure : recolle les bougies manquées
   async catchUp() {
-    if (this.cfg.sym[0] !== 'B') return; if (!this.bars.length) return this.load(); const tok = this.tok;
+    if (this.cfg.sym[0] === 'T') return; if (!this.bars.length) return this.load(); const tok = this.tok;
     try { const b = await feed.bars(this.cfg.sym, this.cfg.tf); if (tok !== this.tok || !b.length) return; if (b[0].time > this.bars.at(-1).time) this.bars = b; else this.bars = this.bars.filter(x => x.time < b[0].time).concat(b); this.fill(); } catch {}
   }
   push(b) {
-    const L = this.bars.at(-1); if (!L || b.time < L.time) return;
-    if (b.time === L.time) this.bars[this.bars.length - 1] = b; else { if (TF[this.cfg.tf][1] < 604800 && this.cfg.sym[0] === 'B' && b.time - L.time > TF[this.cfg.tf][1] * 1.5) this.catchUp(); this.bars.push(b); }
-    if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.tickUpdate(); });
+    const L = this.bars.at(-1); if (!L) return;
+    if (b.tick) { // transaction isolée : ajuste la bougie en cours, sans toucher aux bougies closes
+      const s = TF[this.cfg.tf][1], next = this.timeAt(this.bars.length); if (b.ts < L.time) return;
+      if (b.ts < next) { if (b.tick === L.close) return; L.close = b.tick; L.high = Math.max(L.high, b.tick); L.low = Math.min(L.low, b.tick); return this.later(); }
+      if (!b.roll) return; if (b.ts >= next + s) { if (!this.gap) { this.gap = true; this.catchUp().finally(() => setTimeout(() => this.gap = false, 5000)); } return; }
+      b = { time: next, open: b.tick, high: b.tick, low: b.tick, close: b.tick, volume: 0 };
+    }
+    if (b.time < L.time) return;
+    if (b.time === L.time) this.bars[this.bars.length - 1] = b; else { if (TF[this.cfg.tf][1] < 604800 && this.cfg.sym[0] !== 'T' && b.time - L.time > TF[this.cfg.tf][1] * 1.5) this.catchUp(); this.bars.push(b); }
+    this.later();
   }
+  // Au plus 10 rafraîchissements par seconde, même quand les transactions pleuvent
+  later() { if (!this.raf) this.raf = setTimeout(() => { this.raf = 0; this.tickUpdate(); }, 100); }
 
   /* ---- Séries ---- */
   heikin() { let o, c; return this.bars.map(b => { const nc = (b.open + b.high + b.low + b.close) / 4, no = o == null ? (b.open + b.close) / 2 : (o + c) / 2; o = no; c = nc; return { time: b.time, open: no, close: nc, high: Math.max(b.high, no, nc), low: Math.min(b.low, no, nc) }; }); }
@@ -440,7 +474,7 @@ class Pane {
 
   /* ---- Légende ---- */
   legendHead() {
-    const i = info(this.cfg.sym); const a = this.leg.querySelector('.t1'); a.replaceChildren(); const t = document.createElement('span'); t.className = 't'; t.textContent = i.label; const m = document.createElement('span'); m.className = 'muted'; m.textContent = `${i.name !== i.label ? i.name + ', ' : ''}${TF[this.cfg.tf][0]}`; a.append(t, m); a.title = i.src; this.leg.querySelector('.t2').replaceChildren();
+    const i = info(this.cfg.sym); const a = this.leg.querySelector('.t1'); a.replaceChildren(); const t = document.createElement('span'); t.className = 't'; t.textContent = i.label; const m = document.createElement('span'); m.className = 'muted'; m.textContent = `${i.name !== i.label ? i.name + ', ' : ''}${TF[this.cfg.tf][0]}${this.cfg.sym[0] === 'T' ? ', mis à jour chaque minute' : ''}`; a.append(t, m); a.title = i.src; this.leg.querySelector('.t2').replaceChildren();
   }
   legendRows() {
     this.legendHead(); this.root.querySelectorAll('.ind').forEach(e => e.remove()); this.root.querySelectorAll('.legend.sub').forEach(e => e.remove());
@@ -577,12 +611,18 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const ICONS = { cursor: 'M5 3l5.5 14 2-5.500 5.500-2z', trend: 'M4.500 15.500l11-11M4.500 15.500h0M15.500 4.500h0', ray: 'M5 14L17 5M5 14h.01', ext: 'M2 17L18 3', arrow: 'M4 16L16 4M9 4h7v7', hline: 'M2 10h16M10 10h.01', vline: 'M10 2v16M10 10h.01', channel: 'M3 12L14 3M6 17L17 8', fib: 'M3 4h14M3 9h14M3 12.500h14M3 17h14', rect: 'M3.500 5.500h13v9h-13z', brush: 'M3 15c3-7 5 2 8-4s4-6 6-6', text: 'M4 5V4h12v1M10 4v12M8 16h4', measure: 'M3 13L13 3l4 4L7 17zM6 10l2 2M9 7l2 2', magnet: 'M4 4v6a6 6 0 0012 0V4h-4v6a2 2 0 01-4 0V4zM4 7h4M12 7h4', pin: 'M6 9V6a4 4 0 018 0v3M4.500 9h11v8h-11z', eye: 'M2 10s3-5.500 8-5.500S18 10 18 10s-3 5.500-8 5.500S2 10 2 10zM10 12.200a2.200 2.200 0 100-4.400 2.200 2.200 0 000 4.400z', eyeoff: 'M2 10s3-5.500 8-5.500S18 10 18 10s-3 5.500-8 5.500S2 10 2 10zM4 17L16 3', trash: 'M4 6h12M8 6V4h4v2M5.500 6l.8 11h7.400l.8-11M8.500 9v5M11.500 9v5', undo: 'M4 8h8a4.500 4.500 0 010 9H8M4 8l4-4M4 8l4 4', redo: 'M16 8H8a4.500 4.500 0 000 9h4M16 8l-4-4M16 8l-4 4', x: 'M5 5l10 10M15 5L5 15', gear: 'M3 6h8M15 6h2M3 14h2M9 14h8M13 8a2 2 0 100-4 2 2 0 000 4zM7 16a2 2 0 100-4 2 2 0 000 4z', plus: 'M10 4v12M4 10h12', search: 'M9 15A6 6 0 109 3a6 6 0 000 12zM13.500 13.500L17 17', l1: 'M3 4h14v12H3z', l2: 'M3 4h14v12H3zM10 4v12', l4: 'M3 4h14v12H3zM10 4v12M3 10h14', cam: 'M3 6h3.500L8 4h4l1.500 2H17v10H3zM10 13.500a2.700 2.700 0 100-5.400 2.700 2.700 0 000 5.400z', sun: 'M10 13.500a3.500 3.500 0 100-7 3.500 3.500 0 000 7zM10 2v1.500M10 16.500V18M2 10h1.500M16.500 10H18M4.300 4.300l1.100 1.100M14.600 14.600l1.100 1.100M4.300 15.700l1.100-1.100M14.600 5.400l1.100-1.100', list: 'M3 5h14M3 10h14M3 15h14', wave: 'M2 13l4-6 4 5 3-8 5 9', dash: 'M3 10h3M9 10h3M15 10h3' };
 const ico = n => `<svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 
-const DEF = () => ({ v: 1, theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark', n: 1, act: 0, side: innerWidth > 820, magnet: true, keep: false, hideDraw: false, key: '', td: { day: '', n: 0 }, names: {}, pen: { c: 0, w: 2, dash: false }, draw: {},
-  panes: [pc('B:BTCUSDT', '1h', [{ t: 'volume' }, { t: 'ema' }, { t: 'rsi' }]), pc('B:SPYBUSDT', '1h'), pc('B:PAXGUSDT', '1h'), pc('B:EURUSDT', '1h')],
-  watch: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'SPYBUSDT', 'QQQBUSDT', 'AAPLBUSDT', 'NVDABUSDT', 'TSLABUSDT', 'MSFTBUSDT', 'AMZNBUSDT', 'PAXGUSDT', 'EURUSDT'].map(s => 'B:' + s) });
+const DEF = () => ({ v: 2, theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark', n: 1, act: 0, side: innerWidth > 820, magnet: true, keep: false, hideDraw: false, key: '', td: { day: '', n: 0 }, names: {}, pen: { c: 0, w: 2, dash: false }, draw: {},
+  panes: [pc('B:BTCUSDT', '1h', [{ t: 'volume' }, { t: 'ema' }, { t: 'rsi' }]), pc('B:SPYBUSDT', '1h'), pc('Y:XAUUSDT', '1h'), pc('Y:EURUSDUSDT', '1h')],
+  watch: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'SPYBUSDT', 'QQQBUSDT', 'AAPLBUSDT', 'NVDABUSDT', 'TSLABUSDT', 'MSFTBUSDT', 'AMZNBUSDT'].map(s => 'B:' + s).concat(['Y:XAUUSDT', 'Y:XAGUSDT', 'Y:CLUSDT', 'Y:EURUSDUSDT']) });
 const pc = (sym, tf, inds = [{ t: 'volume' }]) => ({ sym, tf, type: 'candles', log: false, inds });
+// Version 1 -> 2 : l'or et l'euro passent sur une source en direct, dessins compris
+function migrate(d) {
+  if (d.v !== 1) return d; const to = s => /^T:XAU\/USD/.test(s) || s === 'B:PAXGUSDT' ? 'Y:XAUUSDT' : /^T:EUR\/USD/.test(s) || s === 'B:EURUSDT' ? 'Y:EURUSDUSDT' : s;
+  (d.panes || []).forEach(p => { p.sym = to(p.sym); }); if (d.watch) d.watch = [...new Set(d.watch.map(to))];
+  for (const s of Object.keys(d.draw || {})) { const n = to(s); if (n !== s) { d.draw[n] = (d.draw[n] || []).concat(d.draw[s]); delete d.draw[s]; } } d.v = 2; return d;
+}
 const KEY = 'cote.v1'; let S, storeOK = true;
-try { S = { ...DEF(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { S = DEF(); }
+try { S = { ...DEF(), ...migrate(JSON.parse(localStorage.getItem(KEY) || '{}')) }; } catch { S = DEF(); }
 let saveT; const flush = () => { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { if (storeOK) toast("Ce navigateur n'enregistre pas vos réglages. Pensez à exporter une sauvegarde."); storeOK = false; } };
 const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 250); }; addEventListener('pagehide', flush);
 const App = { panes: [], active: null, tool: null, hist: [], redo: [], px: {} };
@@ -635,11 +675,12 @@ $('#cam').onclick = () => { const p = App.active, i = info(p.cfg.sym); p.select(
 function download(b, n) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = n; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 /* ---- Liste de suivi ---- */
-const CATS = { crypto: 'Cryptomonnaies', stock: 'Actions et ETF', real: 'Or et devises', other: 'Twelve Data' }; let offs = [];
+const CATS = { crypto: 'Cryptomonnaies', stock: 'Actions et ETF', real: 'Or, pétrole et devises', other: 'Twelve Data' }; let offs = [];
 function watchlist() {
   offs.forEach(f => f()); offs = []; const L = $('#list'); L.innerHTML = Object.entries(CATS).map(([k, t]) => { const a = S.watch.map(info).filter(i => i.cat === k); return a.length ? `<h3>${t}</h3>` + a.map(i => `<div class="w" tabindex="0" role="button" data-id="${esc(i.id)}" title="${esc(i.src)}"><div><b>${esc(i.label)}</b><small>${esc(i.name)}</small></div><span class="p"></span><span class="c"></span><button aria-label="Retirer ${esc(i.label)}" title="Retirer">${ico('x')}</button></div>`).join('') : ''; }).join('') || '<p class="muted" style="padding:14px">Aucun actif suivi. Ajoutez-en un avec le bouton +.</p>';
   L.querySelectorAll('.w').forEach(w => { const id = w.dataset.id, show = (p, o) => { App.px[id] = [p, o]; const c = 100 * (p / o - 1), e = w.querySelector('.c'); w.querySelector('.p').textContent = fmt(p, autoDec(p)); e.textContent = (c >= 0 ? '+' : '') + fmt(c, 2) + ' %'; e.className = 'c ' + (c >= 0 ? 'up' : 'down'); };
     if (App.px[id]) show(...App.px[id]); if (id[0] === 'B') offs.push(live.sub(id.slice(2).toLowerCase() + '@miniTicker', d => show(+d.c, +d.o)));
+    else if (id[0] === 'Y') { const s = id.slice(2); offs.push(bybit.sub('tickers.' + s, d => { const p = +(YB[s]?.idx ? d.indexPrice : d.lastPrice), o = +d.prevPrice24h; if (p && o) show(p, o); })); }
     else if (S.key) { const f = () => document.hidden || twelve.get('quote', twelve.sym(id)).then(d => w.isConnected && show(+d.close, +d.previous_close)).catch(() => {}); if (!App.px[id]) f(); const t = setInterval(f, 900000); offs.push(() => clearInterval(t)); } });
   const ids = S.watch.filter(i => i[0] === 'B').map(i => i.slice(2)); if (ids.length) api.req('ticker.24hr', { symbols: ids, type: 'MINI' }).then(r => r.forEach(t => { const w = [...L.querySelectorAll('.w')].find(x => x.dataset.id === 'B:' + t.symbol); if (w && !w.querySelector('.p').textContent) { w.querySelector('.p').textContent = fmt(+t.lastPrice, autoDec(+t.lastPrice)); } })).catch(() => {});
   syncUI();
@@ -650,14 +691,14 @@ $('#list').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.w')) s
 /* ---- Recherche d'actifs ---- */
 const dlg = $('#dlg'); const open = (t, h) => { dlg.innerHTML = `<header><h2>${t}</h2><button aria-label="Fermer" data-x>${ico('x')}</button></header><div class="body">${h}</div>`; if (!dlg.open) dlg.showModal(); };
 dlg.onclick = e => { if (e.target === dlg || e.target.closest('[data-x]')) dlg.close(); };
-let ALL = null;
+let ALL = null; const YL = Object.keys(YB).map(s => ({ ...info('Y:' + s), v: 1e15, k: (YB[s].name + ' ' + YB[s].label + ' ' + YB[s].k).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), r: YB[s].label.toLowerCase().replace('/', '') }));
 async function openSearch(q = '') {
   let cat = 'all', cur = 0, td = [], T;
-  open('Choisir un actif', `<input id="q" type="search" placeholder="Bitcoin, Apple, or, EUR…" autocomplete="off" aria-label="Rechercher"><div class="tabs seg" role="radiogroup">${[['all', 'Tout'], ['crypto', 'Cryptos'], ['stock', 'Actions et ETF'], ['real', 'Or et devises'], ['other', 'Twelve Data']].map(([k, v]) => `<button role="radio" data-cat="${k}">${v}</button>`).join('')}</div><div id="res"></div>`);
+  open('Choisir un actif', `<input id="q" type="search" placeholder="Bitcoin, Apple, or, EUR…" autocomplete="off" aria-label="Rechercher"><div class="tabs seg" role="radiogroup">${[['all', 'Tout'], ['crypto', 'Cryptos'], ['stock', 'Actions et ETF'], ['real', 'Or, pétrole, devises'], ['other', 'Twelve Data']].map(([k, v]) => `<button role="radio" data-cat="${k}">${v}</button>`).join('')}</div><div id="res"></div>`);
   const i = $('#q'); i.value = q; i.focus(); const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const draw = () => {
     if (!$('#res')) return; dlg.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-checked', b.dataset.cat === cat)); const s = norm(i.value.trim()), key = s.replace(/[^a-z0-9]/g, '');
-    let L = cat === 'other' ? [] : (ALL || []).filter(x => (cat === 'all' || x.cat === cat) && (!s || x.k.includes(s) || x.r.includes(key || '~'))); if (s) L = L.map(x => [x, (norm(x.name) === s || norm(x.label.split('/')[0]) === key ? 0 : x.r.startsWith(key) || norm(x.name).startsWith(s) ? 1 : 2)]).sort((a, b) => a[1] - b[1] || b[0].v - a[0].v).map(x => x[0]);
+    let L = cat === 'other' ? [] : YL.concat(ALL || []).filter(x => (cat === 'all' || x.cat === cat) && (!s || x.k.includes(s) || x.r.includes(key || '~'))); if (s) L = L.map(x => [x, (norm(x.name) === s || norm(x.label.split('/')[0]) === key || x.r === key || x.k.split(/[ ,]+/).includes(s) && x.id[0] === 'Y' ? 0 : x.r.startsWith(key) || norm(x.name).startsWith(s) ? 1 : 2)]).sort((a, b) => a[1] - b[1] || b[0].v - a[0].v).map(x => x[0]);
     L = L.slice(0, 60).concat(cat === 'all' || cat === 'other' ? td : []); cur = Math.min(cur, Math.max(0, L.length - 1));
     $('#res').innerHTML = L.map((x, n) => `<div class="res${n === cur ? ' k' : ''}" data-id="${esc(x.id)}" data-name="${esc(x.name)}"><div><b>${esc(x.label)}</b><small>${esc(x.name)}</small></div><small class="muted">${esc(x.src)}</small><button title="${S.watch.includes(x.id) ? 'Déjà suivi' : 'Suivre'}" aria-label="Suivre ${esc(x.label)}" ${S.watch.includes(x.id) ? 'disabled' : ''}>${ico('plus')}</button></div>`).join('')
       || `<p class="muted">${!ALL && cat !== 'other' ? 'Chargement de la liste…' : cat === 'other' && !S.key ? 'Avec une clé Twelve Data gratuite (dans les réglages), vous pouvez chercher ici les vraies actions américaines et les paires de devises.' : s ? 'Aucun actif trouvé.' : 'Tapez le nom d\'un actif.'}</p>`;
@@ -686,20 +727,20 @@ function openInd(p, cfg) {
 
 /* ---- Réglages ---- */
 function openSettings() {
-  open('Réglages', `<div class="set"><h3>Données</h3><p>Cryptos, actions et ETF tokenisés, or et EUR/USD viennent des flux publics de Binance, en direct et sans compte. Un titre tokenisé suit le cours de l'action, mais il se négocie aussi la nuit et le week-end, et peut s'en écarter un peu.</p>
-  <p>Pour les vraies actions américaines et toutes les devises, créez une clé gratuite sur <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener">twelvedata.com</a> et collez-la ici. Elle reste dans ce navigateur. Ces graphiques se mettent à jour chaque minute. Usage personnel uniquement.</p>
+  open('Réglages', `<div class="set"><h3>Données</h3><p>Les cryptos, actions et ETF tokenisés viennent des flux publics de Binance ; l'or, l'argent, le pétrole et les devises, de ceux de Bybit. Tout est en direct et sans compte. L'or, l'argent et le pétrole sont des contrats perpétuels : ils suivent le cours mondial de très près, avec un petit écart possible, surtout le week-end. Un titre tokenisé suit le cours de l'action, mais il se négocie aussi la nuit et le week-end, et peut s'en écarter un peu.</p>
+  <p>Pour les vraies actions américaines et les autres devises, créez une clé gratuite sur <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener">twelvedata.com</a> et collez-la ici. Elle reste dans ce navigateur. Ces graphiques se mettent à jour chaque minute. Usage personnel uniquement.</p>
   <form id="kf"><input id="key" type="password" autocomplete="off" placeholder="Clé Twelve Data" aria-label="Clé Twelve Data" value="${esc(S.key)}"><div class="acts"><button class="main">Enregistrer la clé</button></div></form><p>${twelve.used()} requêtes sur 800 utilisées aujourd'hui.</p>
   <h3>Sauvegarde</h3><p>Vos dessins, listes et indicateurs sont enregistrés dans ce navigateur. Exportez-les pour les retrouver sur un autre appareil. La clé n'est pas incluse.</p><div class="acts"><button id="exp">Exporter</button><button id="imp">Importer</button><input id="file" type="file" accept=".json" hidden></div>
   <h3>Raccourcis</h3><p>Tapez une lettre pour chercher un actif. Échap quitte l'outil, Suppr efface le dessin choisi, Ctrl+Z annule, Maj garde une ligne horizontale. Double-clic sur l'échelle des prix pour la recadrer.</p>
-  <h3>À propos</h3><p>Outil d'analyse seulement : aucun ordre ne peut être passé, et rien ici n'est un conseil en investissement. Les graphiques utilisent la bibliothèque libre <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">Lightweight Charts™</a> de <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>, licence Apache 2.0. Cote n'est pas affilié à TradingView ni à Binance.</p></div>`);
+  <h3>À propos</h3><p>Outil d'analyse seulement : aucun ordre ne peut être passé, et rien ici n'est un conseil en investissement. Les graphiques utilisent la bibliothèque libre <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">Lightweight Charts™</a> de <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>, licence Apache 2.0. Cote n'est pas affilié à TradingView ni à Binance, ni à Bybit.</p></div>`);
   $('#kf').onsubmit = e => { e.preventDefault(); S.key = $('#key').value.trim(); flush(); dlg.close(); watchlist(); App.panes.forEach(p => { if (p.cfg.sym[0] === 'T') p.load(); }); toast(S.key ? 'Clé enregistrée.' : 'Clé retirée.'); };
   $('#exp').onclick = () => { const { key, td, ...r } = S; download(new Blob([JSON.stringify(r)], { type: 'application/json' }), 'cote-sauvegarde.json'); };
   $('#imp').onclick = () => $('#file').click(); $('#file').onchange = async e => { try { const d = clean(JSON.parse(await e.target.files[0].text())); S = { ...S, ...d }; flush(); location.reload(); } catch { toast("Ce fichier n'est pas une sauvegarde Cote."); } };
 }
 // Une sauvegarde importée est vérifiée champ par champ avant usage
 function clean(d) {
-  const sym = s => typeof s === 'string' && /^(B:[A-Z0-9]{3,24}|T:[\w/.:-]{1,24}(\|[A-Z0-9]{2,8})?)$/.test(s), hex = c => /^#[0-9a-f]{6}$/i.test(c); if (d?.v !== 1 || !Array.isArray(d.panes) || !Array.isArray(d.watch)) throw 0;
-  const base = DEF(), ps = base.panes.map((b, i) => { const p = d.panes[i]; if (!p || !sym(p.sym) || !TF[p.tf]) return b; return { sym: p.sym, tf: p.tf, type: TYPES[p.type] ? p.type : 'candles', log: !!p.log, inds: (p.inds || []).filter(x => Object.hasOwn(IND, x.t)).map(x => { const o = { t: x.t, hide: !!x.hide }; if (x.p) { o.p = {}; for (const k in IND[x.t].params) if (x.p[k] > 0) o.p[k] = Math.min(500, +x.p[k]); } if (Array.isArray(x.c) && x.c.every(hex)) o.c = x.c; return o; }) }; });
+  const sym = s => typeof s === 'string' && /^([BY]:[A-Z0-9]{3,24}|T:[\w/.:-]{1,24}(\|[A-Z0-9]{2,8})?)$/.test(s), hex = c => /^#[0-9a-f]{6}$/i.test(c); if (![1, 2].includes(d?.v) || !Array.isArray(d.panes) || !Array.isArray(d.watch)) throw 0;
+  d = migrate(d); const base = DEF(), ps = base.panes.map((b, i) => { const p = d.panes[i]; if (!p || !sym(p.sym) || !TF[p.tf]) return b; return { sym: p.sym, tf: p.tf, type: TYPES[p.type] ? p.type : 'candles', log: !!p.log, inds: (p.inds || []).filter(x => Object.hasOwn(IND, x.t)).map(x => { const o = { t: x.t, hide: !!x.hide }; if (x.p) { o.p = {}; for (const k in IND[x.t].params) if (x.p[k] > 0) o.p[k] = Math.min(500, +x.p[k]); } if (Array.isArray(x.c) && x.c.every(hex)) o.c = x.c; return o; }) }; });
   const draw = {}; for (const s in d.draw || {}) if (sym(s)) draw[s] = d.draw[s].filter(x => Object.hasOwn(TOOLS, x.k) && Array.isArray(x.pts) && x.pts.length && x.pts.every(p => isFinite(p.t) && isFinite(p.p))).map(x => ({ id: uid(), k: x.k, c: CHALK[x.c] ? +x.c : 0, w: Math.min(4, Math.max(1, +x.w || 2)), dash: !!x.dash, txt: String(x.txt || '').slice(0, 300), pts: x.pts.map(p => ({ t: +p.t, p: +p.p })) }));
   const names = {}; for (const s in d.names || {}) if (sym(s)) names[s] = String(d.names[s]).slice(0, 100);
   return { theme: d.theme === 'light' ? 'light' : 'dark', n: [1, 2, 4].includes(d.n) ? d.n : 1, act: 0, panes: ps, watch: [...new Set(d.watch.filter(sym))], draw, names };
@@ -714,7 +755,7 @@ addEventListener('keydown', e => {
 
 /* ---- Démarrage ---- */
 document.documentElement.dataset.theme = S.theme; document.body.classList.toggle('noside', !S.side);
-const net = on => { const n = $('#net'); n.className = 'push' + (on ? ' on' : ''); n.textContent = on ? 'En direct' : 'Reconnexion…'; }; live.onstate = net; live.onback = () => App.panes.forEach(p => p.catchUp());
+const netState = () => { const on = feeds.every(f => !f.want.size || f.ws?.readyState === 1); const n = $('#net'); n.className = 'push' + (on ? ' on' : ''); n.textContent = on ? 'En direct' : 'Reconnexion…'; };
 layout(S.n); watchlist(); document.fonts?.ready.then(() => App.panes.forEach(p => p.chart.applyOptions({ layout: { fontFamily: css('--ui') } })));
 
 })();
